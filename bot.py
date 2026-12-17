@@ -1,14 +1,14 @@
-# Paper trading bots: FAKE MONEY ONLY. Runs every hour and places no real orders.
+# Paper trading bots: FAKE MONEY ONLY. Runs every 15 minutes and places no real orders.
 import os, json, html, urllib.request
 import numpy as np, pandas as pd, yfinance as yf
 
 START_CASH = 10_000
-# team: markets, most per trade, most per team, cost per side, stop loss
+# team: markets, cost per side, stop loss (no spending limits)
 MARKETS = {
- "stocks":  dict(symbols=["SPY","QQQ","AAPL","MSFT","NVDA"], per=0.10, cap=0.40, cost=0.001, stop=0.02),
- "futures": dict(symbols=["ES=F","NQ=F","GC=F","CL=F"],      per=0.08, cap=0.25, cost=0.001, stop=0.015),
- "crypto":  dict(symbols=["BTC-USD","ETH-USD","SOL-USD"],    per=0.08, cap=0.25, cost=0.005, stop=0.04),
- "meme":    dict(symbols=["DOGE-USD","SHIB-USD"],            per=0.03, cap=0.05, cost=0.015, stop=0.06),
+ "stocks":  dict(symbols=["SPY","QQQ","AAPL","MSFT","NVDA"], cost=0.001, stop=0.02),
+ "futures": dict(symbols=["ES=F","NQ=F","GC=F","CL=F"],      cost=0.001, stop=0.015),
+ "crypto":  dict(symbols=["BTC-USD","ETH-USD","SOL-USD"],    cost=0.005, stop=0.04),
+ "meme":    dict(symbols=["DOGE-USD","SHIB-USD"],            cost=0.015, stop=0.06),
 }
 NEWS_WEIGHT = 0.5      # how much the news bots' advice counts
 BIG_TRADE = 500        # text me when a trade this size opens...
@@ -125,12 +125,10 @@ def step(state, now, advice, when):
             done.append(close(state, s, "trend flipped", when))
     # every open market gets a trade, best ones first, news advice included
     rank = sorted(now, key=lambda s: now[s][2] + NEWS_WEIGHT*advice.get(s, 0)*now[s][1], reverse=True)
-    for s in rank:
-        if s in state["pos"] or s in skip: continue
+    todo = [s for s in rank if s not in state["pos"] and s not in skip]
+    for i, s in enumerate(todo):
         m, (price, d, _) = MARKETS[INFO[s]], now[s]
-        eq = worth(state)
-        used = sum(p["paid"] for k, p in state["pos"].items() if INFO[k] == INFO[s])
-        spend = min(m["per"]*eq, m["cap"]*eq - used, state["cash"])
+        spend = state["cash"]/(len(todo) - i)   # no limits: share all the cash
         if spend < 25: continue
         units = spend*(1 - m["cost"])/price
         state["cash"] -= spend
@@ -225,7 +223,7 @@ td,th{{text-align:left;padding:6px;border-bottom:1px solid #2a343f}} a{{color:#7
 </style></head><body><h1>Paper bots</h1>
 <small>Fake money only. Updated {pd.Timestamp.now(tz="America/New_York"):%b %d, %I:%M %p} Eastern</small>
 <div class=g>{"".join(f"<div class=c>{e(k)}<b>{e(v)}</b></div>" for k, v in cards)}</div>
-<h2>Next orders</h2><p>Trades now happen right away, every hour.</p>
+<h2>Next orders</h2><p>Trades happen right away, about every 15 minutes.</p>
 <h2>Open trades</h2>{table(["Market","Side","Entry","Gain or loss"], [(s, "long" if p["dir"] > 0 else "short", f'{p["entry"]:.6g}', f"{openp[s]:+,.2f}") for s, p in state["pos"].items()])}
 <h2>Latest trades</h2>{table(["When","Action","Market","Result"], [(t["time"], t["action"] + " " + t["side"], t["symbol"], f'{t["profit"]:+,.2f}' if t["action"] == "CLOSE" else t["why"]) for t in reversed(state["trades"][-20:])])}
 <h2>Practice test, last 60 days</h2><p>These rules on past prices: <b>${test_net:+,.2f}</b> on $10,000, {test_count} closed trades.</p>
