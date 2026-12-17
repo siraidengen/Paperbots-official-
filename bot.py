@@ -5,10 +5,10 @@ import numpy as np, pandas as pd, yfinance as yf
 START_CASH = 10_000
 # team: markets, cost per side, stop loss (no spending limits)
 MARKETS = {
- "stocks":  dict(symbols=["SPY","QQQ","AAPL","MSFT","NVDA"], cost=0.001, stop=0.02),
- "futures": dict(symbols=["ES=F","NQ=F","GC=F","CL=F"],      cost=0.001, stop=0.015),
- "crypto":  dict(symbols=["BTC-USD","ETH-USD","SOL-USD"],    cost=0.005, stop=0.04),
- "meme":    dict(symbols=["DOGE-USD","SHIB-USD"],            cost=0.015, stop=0.06),
+ "stocks":  dict(symbols=["SPY","QQQ","AAPL","MSFT","NVDA"], cost=0.001, stop=0.04),
+ "futures": dict(symbols=["ES=F","NQ=F","GC=F","CL=F"],      cost=0.001, stop=0.03),
+ "crypto":  dict(symbols=["BTC-USD","ETH-USD","SOL-USD"],    cost=0.005, stop=0.08),
+ "meme":    dict(symbols=["DOGE-USD","SHIB-USD"],            cost=0.015, stop=0.12),
 }
 NEWS_WEIGHT = 0.5      # how much the news bots' advice counts
 BIG_TRADE = 500        # text me when a trade this size opens...
@@ -91,13 +91,17 @@ def score(title):
 
 # ---------- trading teams ----------
 def signals(d):
+    """Slow trend. It only changes its mind when the new trend is clearly strong."""
     c = d.Close
-    fast, slow = c.ewm(span=12, adjust=False).mean(), c.ewm(span=48, adjust=False).mean()
-    vol = c.pct_change().rolling(48).std().replace(0, np.nan)
+    fast, slow = c.ewm(span=96, adjust=False).mean(), c.ewm(span=384, adjust=False).mean()
+    vol = c.pct_change().rolling(384).std().replace(0, np.nan)
     trend = (fast/slow - 1)/vol
-    stretch = (c/fast - 1).abs()/vol      # far from the average = worse entry
-    return pd.DataFrame({"price": c, "dir": np.where(fast >= slow, 1, -1),
-                         "score": trend.abs() - 0.5*stretch}).dropna()
+    way, dirs = 1, []
+    for t in trend.values:
+        way = 1 if t > 3 else -1 if t < -3 else way
+        dirs.append(way)
+    return pd.DataFrame({"price": c, "dir": dirs,
+                         "score": trend.abs() - 0.5*(c/fast - 1).abs()/vol}).dropna().iloc[216:]
 
 def worth(state):
     return state["cash"] + sum(p["units"]*(p["entry"] + p["dir"]*(p["last"] - p["entry"]))
@@ -115,17 +119,20 @@ def close(state, s, why, when):
 def step(state, now, advice, when):
     """now: {symbol: (price, direction, score)} for markets that are open."""
     done, skip = [], set()
+    cool = state.setdefault("cool", {})      # stopped out: wait for a new trend
+    for s in list(cool):
+        if s in now and now[s][1] != cool[s]: del cool[s]
     for s, p in list(state["pos"].items()):
         if s not in now: continue
         price, d, _ = now[s]
         p["last"] = price
         if p["dir"]*(price/p["entry"] - 1) < -MARKETS[INFO[s]]["stop"]:
-            done.append(close(state, s, "stop loss", when)); skip.add(s)
+            done.append(close(state, s, "stop loss", when)); skip.add(s); cool[s] = p["dir"]
         elif d != p["dir"]:
             done.append(close(state, s, "trend flipped", when))
     # every open market gets a trade, best ones first, news advice included
     rank = sorted(now, key=lambda s: now[s][2] + NEWS_WEIGHT*advice.get(s, 0)*now[s][1], reverse=True)
-    todo = [s for s in rank if s not in state["pos"] and s not in skip]
+    todo = [s for s in rank if s not in state["pos"] and s not in skip and s not in cool]
     for i, s in enumerate(todo):
         m, (price, d, _) = MARKETS[INFO[s]], now[s]
         spend = state["cash"]/(len(todo) - i)   # no limits: share all the cash
@@ -142,13 +149,16 @@ def new_state():
     return dict(cash=START_CASH, pos={}, trades=[])
 
 # ---------- data ----------
-SIG = {}
+SIG, LAST = {}, {}
+clock = pd.Timestamp.now(tz="UTC")
 for s in INFO:
     try:
-        d = yf.Ticker(s).history(period="60d", interval="1h")
+        d = yf.Ticker(s).history(period="730d", interval="1h")
         d = d[d.Close > 0]
         d.index = d.index.tz_convert("UTC")
-        x = signals(d[~d.index.duplicated()])
+        d = d[~d.index.duplicated()]
+        LAST[s] = (d.index[-1], float(d.Close.iloc[-1]))
+        x = signals(d[d.index + pd.Timedelta(hours=1) <= clock])
         if len(x) < 2: raise ValueError("not enough data")
         SIG[s] = x
     except Exception as e:
@@ -177,9 +187,8 @@ for s in SIG:
 # ---------- trade ----------
 try: state = json.load(open("state.json"))
 except FileNotFoundError: state = new_state()
-clock = pd.Timestamp.now(tz="UTC")
-now = {s: (float(x.price.iloc[-1]), int(x.dir.iloc[-1]), float(x.score.iloc[-1]))
-       for s, x in SIG.items() if clock - x.index[-1] < pd.Timedelta(hours=2)}
+now = {s: (LAST[s][1], int(x.dir.iloc[-1]), float(x.score.iloc[-1]))
+       for s, x in SIG.items() if clock - LAST[s][0] < pd.Timedelta(hours=2)}
 done = step(state, now, advice, clock.tz_convert("America/New_York").strftime("%b %d %I:%M %p"))
 json.dump(state, open("state.json", "w"), indent=1)
 
@@ -226,7 +235,7 @@ td,th{{text-align:left;padding:6px;border-bottom:1px solid #2a343f}} a{{color:#7
 <h2>Next orders</h2><p>Trades happen right away, about every 15 minutes.</p>
 <h2>Open trades</h2>{table(["Market","Side","Entry","Gain or loss"], [(s, "long" if p["dir"] > 0 else "short", f'{p["entry"]:.6g}', f"{openp[s]:+,.2f}") for s, p in state["pos"].items()])}
 <h2>Latest trades</h2>{table(["When","Action","Market","Result"], [(t["time"], t["action"] + " " + t["side"], t["symbol"], f'{t["profit"]:+,.2f}' if t["action"] == "CLOSE" else t["why"]) for t in reversed(state["trades"][-20:])])}
-<h2>Practice test, last 60 days</h2><p>These rules on past prices: <b>${test_net:+,.2f}</b> on $10,000, {test_count} closed trades.</p>
+<h2>Practice test, about 2 years</h2><p>These rules were picked using part of this same history, so expect worse. Result: <b>${test_net:+,.2f}</b> on $10,000, {test_count} closed trades.</p>
 <h2>News advice</h2>{table(["Market","News bots say"], list(said.items()))}{news}
 </body></html>"""
 os.makedirs("site", exist_ok=True)
