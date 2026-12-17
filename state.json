@@ -1,0 +1,160 @@
+{
+ "cash": 4605.431781171519,
+ "pos": {
+  "CL=F": {
+   "units": 10.020059912172051,
+   "entry": 79.76000213623047,
+   "last": 79.76000213623047,
+   "dir": 1,
+   "paid": 800.0
+  },
+  "NQ=F": {
+   "units": 0.02958448334073745,
+   "entry": 27012.0,
+   "last": 27012.0,
+   "dir": 1,
+   "paid": 799.936
+  },
+  "ES=F": {
+   "units": 0.11227653970983281,
+   "entry": 7117.0,
+   "last": 7117.0,
+   "dir": 1,
+   "paid": 799.8720051200002
+  },
+  "DOGE-USD": {
+   "units": 6444.788240598764,
+   "entry": 0.04583999887108803,
+   "last": 0.04583999887108803,
+   "dir": 1,
+   "paid": 299.9280057598464
+  },
+  "GC=F": {
+   "units": 0.026630798701589478,
+   "entry": 3693.800048828125,
+   "last": 3693.800048828125,
+   "dir": -1,
+   "paid": 98.4673128571203
+  },
+  "SHIB-USD": {
+   "units": 61863616.70470801,
+   "entry": 3.1800000215298496e-06,
+   "last": 3.1800000215298496e-06,
+   "dir": 1,
+   "paid": 199.72213446993487
+  },
+  "SOL-USD": {
+   "units": 13.982848073721609,
+   "entry": 56.869998931884766,
+   "last": 56.869998931884766,
+   "dir": 1,
+   "paid": 799.2005578062863
+  },
+  "ETH-USD": {
+   "units": 0.5553171028668815,
+   "entry": 1431.4100341796875,
+   "last": 1431.4100341796875,
+   "dir": 1,
+   "paid": 798.8808775831637
+  },
+  "BTC-USD": {
+   "units": 0.017394171033729533,
+   "entry": 45680.16015625,
+   "last": 45680.16015625,
+   "dir": 1,
+   "paid": 798.5613252321305
+  }
+ },
+ "trades": [
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "CL=F",
+   "side": "long",
+   "price": 79.76000213623047,
+   "size": 800.0,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "NQ=F",
+   "side": "long",
+   "price": 27012.0,
+   "size": 799.936,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "ES=F",
+   "side": "long",
+   "price": 7117.0,
+   "size": 799.8720051200002,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "DOGE-USD",
+   "side": "long",
+   "price": 0.04583999887108803,
+   "size": 299.9280057598464,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "GC=F",
+   "side": "short",
+   "price": 3693.800048828125,
+   "size": 98.4673128571203,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "SHIB-USD",
+   "side": "long",
+   "price": 3.1800000215298496e-06,
+   "size": 199.72213446993487,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "SOL-USD",
+   "side": "long",
+   "price": 56.869998931884766,
+   "size": 799.2005578062863,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "ETH-USD",
+   "side": "long",
+   "price": 1431.4100341796875,
+   "size": 798.8808775831637,
+   "profit": 0,
+   "why": "best entry in trend"
+  },
+  {
+   "time": "Dec 17 06:29 AM",
+   "action": "OPEN",
+   "symbol": "BTC-USD",
+   "side": "long",
+   "price": 45680.16015625,
+   "size": 798.5613252321305,
+   "profit": 0,
+   "why": "best entry in trend"
+  }
+ ]
+}
