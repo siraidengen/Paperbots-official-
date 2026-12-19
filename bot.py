@@ -135,7 +135,8 @@ def step(state, now, advice, when):
     todo = [s for s in rank if s not in state["pos"] and s not in skip and s not in cool]
     for i, s in enumerate(todo):
         m, (price, d, _) = MARKETS[INFO[s]], now[s]
-        spend = state["cash"]/(len(todo) - i)   # no limits: share all the cash
+        waiting = sum(k not in state["pos"] and k not in now for k in INFO)   # closed markets keep a share
+        spend = state["cash"]/(len(todo) - i + waiting)
         if spend < 25: continue
         units = spend*(1 - m["cost"])/price
         state["cash"] -= spend
@@ -189,16 +190,44 @@ try: state = json.load(open("state.json"))
 except FileNotFoundError: state = new_state()
 now = {s: (LAST[s][1], int(x.dir.iloc[-1]), float(x.score.iloc[-1]))
        for s, x in SIG.items() if clock - LAST[s][0] < pd.Timedelta(hours=2)}
+# ---------- supervisors ----------
+report, warn = [], []
+def check(name, problem, fine="ok"):
+    report.append((name, problem or fine))
+    if problem: warn.append(f"{name}: {problem}")
+
+# 1. Price checker: don't trade on a price that looks broken
+odd = [s for s in now if len(SIG[s]) and abs(now[s][0]/SIG[s].price.iloc[-1] - 1) > (0.4 if INFO[s] == "meme" else 0.25)]
+for s in odd: del now[s]
+check("Price checker", odd and "skipped odd prices: " + ", ".join(odd))
 done = step(state, now, advice, clock.tz_convert("America/New_York").strftime("%b %d %I:%M %p"))
+
+# 2. Bookkeeper: never save an account whose numbers make no sense
+if not (np.isfinite(worth(state)) and state["cash"] > -0.01 and all(p["units"] > 0 for p in state["pos"].values())):
+    raise SystemExit("Bookkeeper: account numbers are wrong, nothing saved.")
+check("Bookkeeper", None)
+# 3. Risk watcher
+near = [s for s, p in state["pos"].items() if p["dir"]*(p["last"]/p["entry"] - 1) < -0.5*MARKETS[INFO[s]]["stop"]]
+check("Risk watcher", near and "close to stop loss: " + ", ".join(near))
+# 4. Schedule watcher
+gap = (clock.timestamp() - state.get("last_run", clock.timestamp()))/3600
+state["last_run"] = clock.timestamp()
+check("Schedule watcher", f"{gap:.1f} hours since the last run" if gap > 2 else None)
+# 5. Loss watcher
+state["peak"] = max(state.get("peak", START_CASH), worth(state))
+drop = 1 - worth(state)/state["peak"]
+check("Loss watcher", f"account is {drop:.0%} below its high" if drop >= 0.10 else None, f"{drop:.1%} below its high")
+new_warnings = [w for w in warn if w.split(":")[0] not in state.get("warned", [])]
+state["warned"] = [w.split(":")[0] for w in warn]
 json.dump(state, open("state.json", "w"), indent=1)
 
 # ---------- phone alert ----------
 def money(x): return f"${x:,.2f}"
 big = [t for t in done if (t["action"] == "OPEN" and t["size"] >= BIG_TRADE) or abs(t["profit"]) >= BIG_RESULT]
 topic = os.environ.get("NTFY_TOPIC", "").strip()
-if big and topic:
-    text = "\n".join(f'{t["action"]} {t["side"]} {t["symbol"]} {money(t["size"])}' +
-                     (f' result {t["profit"]:+,.2f}' if t["action"] == "CLOSE" else "") for t in big)
+if (big or new_warnings) and topic:
+    text = "\n".join(new_warnings + [f'{t["action"]} {t["side"]} {t["symbol"]} {money(t["size"])}' +
+                     (f' result {t["profit"]:+,.2f}' if t["action"] == "CLOSE" else "") for t in big])
     try:
         urllib.request.urlopen(urllib.request.Request("https://ntfy.sh/" + topic, data=text.encode(),
                                headers={"Title": "Paper bots (fake money)"}), timeout=15)
@@ -235,6 +264,7 @@ td,th{{text-align:left;padding:6px;border-bottom:1px solid #2a343f}} a{{color:#7
 <h2>Next orders</h2><p>Trades happen right away, about every 15 minutes.</p>
 <h2>Open trades</h2>{table(["Market","Side","Entry","Gain or loss"], [(s, "long" if p["dir"] > 0 else "short", f'{p["entry"]:.6g}', f"{openp[s]:+,.2f}") for s, p in state["pos"].items()])}
 <h2>Latest trades</h2>{table(["When","Action","Market","Result"], [(t["time"], t["action"] + " " + t["side"], t["symbol"], f'{t["profit"]:+,.2f}' if t["action"] == "CLOSE" else t["why"]) for t in reversed(state["trades"][-20:])])}
+<h2>Supervisors</h2>{table(["Supervisor","Status"], report)}
 <h2>Practice test, about 2 years</h2><p>These rules were picked using part of this same history, so expect worse. Result: <b>${test_net:+,.2f}</b> on $10,000, {test_count} closed trades.</p>
 <h2>News advice</h2>{table(["Market","News bots say"], list(said.items()))}{news}
 </body></html>"""
